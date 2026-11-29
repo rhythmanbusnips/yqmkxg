@@ -1,0 +1,999 @@
+_calibration:
+  last_reviewed: "2026-04-05"
+  review_cycle: "quarterly"
+  next_review: "2026-07-05"
+  notes: >
+    Parameters calibrated via committee scorecard (T+7/T+30 hit rates)
+    and modifier calibration pipeline (calibrate_modifiers in committee_scorecard.py).
+    Scorecard runs after every committee; calibration runs weekly via backtest pipeline.
+    Results are advisory — human reviews before updating parameters.
+data:
+  portfolio_csv: yahoofinance/input/portfolio.csv
+  cache_enabled: true
+  cache_ttl_hours: 4  # Max 4 hours for non-price data (prices always fresh)
+tier_thresholds:
+  mega_tier_min: 500000000000
+  large_tier_min: 100000000000
+  mid_tier_min: 10000000000
+  small_tier_min: 2000000000
+universal_thresholds:
+  # Market cap gate: hard floor at $2B, tiered analyst requirements
+  min_market_cap: 2000000000  # $2B hard floor - no stocks below this
+  small_cap_threshold: 5000000000  # $5B - boundary between small and standard
+  small_cap_min_analysts: 6  # $2-5B requires 6+ analysts (institutional interest)
+  min_analyst_count: 4  # $5B+ requires 4+ analysts (standard)
+  min_price_targets: 4  # Standard price target requirement
+# Analyst momentum thresholds (min_/max_analyst_momentum, here and in trend_continuation /
+# dual_track) are in buy-share PERCENTAGE POINTS. The AM column is a net analyst COUNT since
+# 2026-07-30; signals.py restates it as 100 * AM / #T before any of these read it
+# (trade_modules/analysis/analyst_momentum.py). max_analyst_momentum is read only on the legacy
+# ANY-trigger path (use_signal_scoring: false).
+us_mega:
+  buy:
+    # US MEGA: Tightened per backtest (2026-05-31) — current thresholds produce
+    # 50.6% alpha-hit (NOT proven). Backtest suggests buy%→97 (+24.5%), ROE→36 for improvement.
+    # Compromise: raise buy% significantly but not to 97 (would leave <5 candidates).
+    min_upside: 10
+    min_buy_percentage: 80  # Raised from 60 — backtest: us_mega buy% optimal at 97, compromise at 80
+    min_beta: 0.2  # Data quality filter — beta≈0 means Yahoo couldn't calculate it
+    max_beta: 3
+    min_forward_pe: 0.5
+    max_forward_pe: 60
+    min_trailing_pe: 0.5
+    max_trailing_pe: 90
+    max_peg: 3.5  # Restored CIO v35.1 — T+30 study ρ=+0.111 (PREDICTIVE), high ceiling to preserve growth premium
+    max_short_interest: 8.0  # US/default anchor (p67). Per-market: regional_adjustments
+    min_analysts: 8  # Reduced from 12 - MEGA caps are well-covered even with fewer analysts
+    min_analysts_earnings: 5  # Lower threshold for Type E ratings (post-earnings, more relevant)
+    min_price_targets: 6  # Reduced from 8
+    min_roe: 8.0
+    max_debt_equity: 300.0  # Increased from 200 - payment networks (V, MA) operate with high leverage by design
+    min_fcf_yield: -5.0  # Changed from 0.5 - growth companies may have negative FCF during expansion
+    # min_revenue_growth removed — no predictive power for forward returns (R²=5%, academic evidence)
+    min_pct_from_52w_high: 45  # Reduced from 65 - value opportunities often trade far from highs
+    max_upside_buy: 100  # Filter unrealistic targets (>100% upside suggests stale/outlier estimates)
+    max_target_dispersion: 150  # Tier-scaled: mega cap (120→150)
+    require_above_200dma: false  # Relaxed for MEGA caps - quality stocks may dip below temporarily
+    min_analyst_momentum: -5  # T+30 backtest: AM<-5 has 16.6% alpha hit (junk)
+    quality_override: true  # Allow positive AM to lower analyst threshold by 1
+    max_pe_vs_sector: 1.5
+  sell:
+    # Fully Valued thresholds - stocks at fair value with high consensus are not SELL
+    fully_valued_upside_threshold: 3.0
+    fully_valued_buy_pct_threshold: 80.0
+    max_upside: 0
+    min_buy_percentage: 50
+    min_beta: 3.5
+    min_forward_pe: 80
+    min_trailing_pe: 170
+    min_peg: 5.5
+    min_roe: 5.0
+    max_debt_equity: 250.0
+    max_pct_from_52w_high: 50
+    max_analyst_momentum: -20
+    max_pe_vs_sector: 2.0
+us_large:
+  buy:
+    # US LARGE: Tightened per backtest (2026-05-31) — backtest suggests upside→42 (+36.6%),
+    # ROE→37 (+11.6%). Compromise: raise upside meaningfully, add ROE floor.
+    min_upside: 20  # Raised from 12 — backtest optimal 42, compromise at 20
+    min_buy_percentage: 70  # Raised from 63 — quality filter
+    min_beta: 0.2  # Data quality filter
+    max_beta: 2.5
+    min_forward_pe: 0.5
+    max_forward_pe: 55
+    min_trailing_pe: 0.5
+    max_trailing_pe: 85
+    max_peg: 3.5  # Restored CIO v35.1 — T+30 study ρ=+0.111 (PREDICTIVE), high ceiling to preserve growth premium
+    max_short_interest: 8.0  # US/default anchor (p67). Per-market: regional_adjustments
+    min_analysts: 8  # Reduced from 10 - quality coverage exists with 8+ analysts
+    min_analysts_earnings: 5  # Lowered from 6 - adds TMO ($204B, 100% buy, 22% upside)
+    min_price_targets: 5  # Reduced from 6
+    min_roe: 14.0  # Raised from 8.0 — backtest shows +10.4% hit rate (n=103)
+    max_debt_equity: 175.0  # Increased from 150 - large caps can carry moderate debt
+    min_fcf_yield: -3.0  # Changed from 0.25 - growth companies may have negative FCF
+    min_pct_from_52w_high: 60  # Increased from 50 - avoid deep drawdowns like INTU at 55%
+    max_upside_buy: 100  # Filter unrealistic targets (>100% upside suggests stale/outlier estimates)
+    max_target_dispersion: 130  # Tier-scaled: large cap (120→130)
+    require_above_200dma: false  # Relaxed for LARGE caps - quality stocks may dip below temporarily
+    min_analyst_momentum: -5  # T+30 backtest: AM<-5 has 16.6% alpha hit (junk)
+    quality_override: true  # Allow positive AM to lower analyst threshold by 1
+    max_pe_vs_sector: 1.5
+  sell:
+    # Fully Valued thresholds - stocks at fair value with high consensus are not SELL
+    fully_valued_upside_threshold: 3.0
+    fully_valued_buy_pct_threshold: 80.0
+    max_upside: -3.5  # Tightened from 5 — backtest shows +26.2% hit rate (n=146)
+    min_buy_percentage: 55
+    min_beta: 3
+    min_forward_pe: 75
+    min_trailing_pe: 180
+    min_peg: 5.5
+    min_roe: 5.0
+    max_debt_equity: 250.0
+    max_pct_from_52w_high: 50
+    max_analyst_momentum: -20
+    max_pe_vs_sector: 2.0
+us_mid:
+  buy:
+    # US MID: Our only PROVEN buy edge (69% alpha-hit, +1.88 alpha at T+7).
+    # Backtest suggests buy%→93 (+14.5%). Modest tightening to preserve volume.
+    min_upside: 18  # Raised from 15
+    min_buy_percentage: 75  # Raised from 65 — backtest optimal 93, compromise at 75
+    min_beta: 0.2  # Data quality filter
+    max_beta: 2.5
+    min_forward_pe: 0.5
+    max_forward_pe: 50
+    min_trailing_pe: 0.5
+    max_trailing_pe: 80
+    max_peg: 3.5  # Restored CIO v35.1 — T+30 study ρ=+0.111 (PREDICTIVE), high ceiling to preserve growth premium
+    max_short_interest: 8.0  # US/default anchor (p67). Per-market: regional_adjustments
+    min_analysts: 8
+    min_price_targets: 5
+    min_roe: 10.0
+    max_debt_equity: 130.0
+    min_fcf_yield: 0.0
+    min_pct_from_52w_high: 75
+    max_upside_buy: 100  # Filter unrealistic targets
+    max_target_dispersion: 120  # Filter extreme analyst disagreement
+    require_above_200dma: true
+    min_analyst_momentum: -5
+    max_pe_vs_sector: 1.4
+  sell:
+    # Fully Valued thresholds - stocks at fair value with high consensus are not SELL
+    fully_valued_upside_threshold: 3.0
+    fully_valued_buy_pct_threshold: 80.0
+    max_upside: 7.5
+    min_buy_percentage: 60
+    min_beta: 3
+    min_forward_pe: 70
+    min_trailing_pe: 190
+    min_peg: 5.5
+    min_roe: 5.0
+    max_debt_equity: 250.0
+    max_pct_from_52w_high: 45
+    max_analyst_momentum: -18
+    max_pe_vs_sector: 1.8
+us_small:
+  buy:
+    # US SMALL: Stricter - higher risk requires higher conviction
+    min_upside: 25
+    min_buy_percentage: 68  # Quality floor (was 85) — buy% is contrarian indicator above floor
+    min_beta: 0.2  # Data quality filter
+    max_beta: 2.5
+    min_forward_pe: 0.5
+    max_forward_pe: 45
+    min_trailing_pe: 0.5
+    max_trailing_pe: 75
+    max_peg: 3.5  # Restored CIO v35.1 — T+30 study ρ=+0.111 (PREDICTIVE), high ceiling to preserve growth premium
+    max_short_interest: 8.0  # US/default anchor (p67). Per-market: regional_adjustments
+    min_analysts: 6
+    min_price_targets: 4
+    min_roe: 10.0
+    max_debt_equity: 120.0
+    min_fcf_yield: -1.0
+    min_pct_from_52w_high: 75
+    max_upside_buy: 100  # Filter unrealistic targets
+    max_target_dispersion: 100  # Tier-scaled: small cap (120→100)
+    require_above_200dma: true
+    min_analyst_momentum: -5
+    max_pe_vs_sector: 1.3
+  sell:
+    # Fully Valued thresholds - stocks at fair value with high consensus are not SELL
+    fully_valued_upside_threshold: 3.0
+    fully_valued_buy_pct_threshold: 80.0
+    max_upside: 10
+    min_buy_percentage: 65
+    min_beta: 3
+    min_forward_pe: 65
+    min_trailing_pe: 200
+    min_peg: 5.5
+    min_roe: 5.0
+    max_debt_equity: 250.0
+    max_pct_from_52w_high: 40
+    max_analyst_momentum: -15
+    max_pe_vs_sector: 1.6
+us_micro:
+  buy:
+    # US MICRO: Very strict - highest risk tier (mostly filtered by min_market_cap anyway)
+    min_upside: 40
+    min_buy_percentage: 72  # Quality floor (was 95) — buy% is contrarian indicator above floor
+    min_beta: 0.2  # Data quality filter
+    max_beta: 2.5
+    min_forward_pe: 0.5
+    max_forward_pe: 40
+    min_trailing_pe: 0.5
+    max_trailing_pe: 70
+    max_peg: 3.5  # Restored CIO v35.1 — T+30 study ρ=+0.111 (PREDICTIVE), high ceiling to preserve growth premium
+    max_short_interest: 8.0  # US/default anchor (p67). Per-market: regional_adjustments
+    min_analysts: 6
+    min_price_targets: 4
+    min_roe: 10.0
+    max_debt_equity: 100.0
+    min_pct_from_52w_high: 80
+    max_upside_buy: 100  # Filter unrealistic targets
+    max_target_dispersion: 80  # Tier-scaled: micro cap (120→80)
+    require_above_200dma: true
+    min_analyst_momentum: -3
+    max_pe_vs_sector: 1.2
+  sell:
+    # Fully Valued thresholds - stocks at fair value with high consensus are not SELL
+    fully_valued_upside_threshold: 3.0
+    fully_valued_buy_pct_threshold: 80.0
+    max_upside: 12.5
+    min_buy_percentage: 70
+    min_beta: 3
+    min_forward_pe: 60
+    min_trailing_pe: 210
+    min_peg: 5.5
+    min_roe: 5.0
+    max_debt_equity: 250.0
+    max_pct_from_52w_high: 35
+    max_analyst_momentum: -12
+    max_pe_vs_sector: 1.5
+eu_mega:
+  buy:
+    # EU MEGA: Slightly relaxed to capture more EU opportunities
+    min_upside: 10
+    min_buy_percentage: 58  # Quality floor (was 70) — buy% is contrarian indicator above floor
+    min_beta: 0.2  # Data quality filter
+    max_beta: 2.5
+    min_forward_pe: 0.5
+    max_forward_pe: 60
+    min_trailing_pe: 0.5
+    max_trailing_pe: 90
+    max_peg: 3.5  # Restored CIO v35.1 — T+30 study ρ=+0.111 (PREDICTIVE), high ceiling to preserve growth premium
+    max_short_interest: 8.0  # US/default anchor (p67). Per-market: regional_adjustments
+    min_analysts: 6  # Reduced from 10 - EU has fewer analysts but quality coverage
+    min_analysts_earnings: 4  # Lower threshold for Type E ratings (post-earnings, more relevant)
+    min_price_targets: 4  # Reduced from 6
+    min_roe: 8.0
+    max_debt_equity: 200.0  # Increased from 150 - match US MEGA treatment
+    min_fcf_yield: -5.0  # Standard threshold - sector adjustments handled in code
+    min_pct_from_52w_high: 45  # Reduced from 65 - value opportunities often trade far from highs
+    max_upside_buy: 100  # Filter unrealistic targets (>100% upside suggests stale/outlier estimates)
+    max_target_dispersion: 150  # Tier-scaled: mega cap (120→150)
+    require_above_200dma: false  # CHANGED from true - quality stocks may dip below temporarily
+    min_analyst_momentum: -5  # T+30 backtest: AM<-5 has 16.6% alpha hit (junk)
+    quality_override: true  # Allow positive AM to lower analyst threshold by 1
+    max_pe_vs_sector: 1.5
+  sell:
+    # Fully Valued thresholds - stocks at fair value with high consensus are not SELL
+    fully_valued_upside_threshold: 3.0
+    fully_valued_buy_pct_threshold: 80.0
+    max_upside: 5
+    min_buy_percentage: 50
+    min_beta: 2.5
+    min_forward_pe: 80
+    min_trailing_pe: 150
+    min_peg: 5.5
+    min_roe: 5.0
+    max_debt_equity: 250.0
+    max_pct_from_52w_high: 50
+    max_analyst_momentum: -20
+    max_pe_vs_sector: 2.0
+eu_large:
+  buy:
+    # EU LARGE: Slightly relaxed to capture more EU opportunities
+    min_upside: 12
+    min_buy_percentage: 60  # Quality floor (was 75) — buy% is contrarian indicator above floor
+    min_beta: 0.2  # Data quality filter
+    max_beta: 2.5
+    min_forward_pe: 0.5
+    max_forward_pe: 55
+    min_trailing_pe: 0.5
+    max_trailing_pe: 85
+    max_peg: 3.5  # Restored CIO v35.1 — T+30 study ρ=+0.111 (PREDICTIVE), high ceiling to preserve growth premium
+    max_short_interest: 8.0  # US/default anchor (p67). Per-market: regional_adjustments
+    min_analysts: 6  # Reduced from 8 - EU has fewer analysts but quality coverage
+    min_analysts_earnings: 4  # Lower threshold for Type E ratings (post-earnings, more relevant)
+    min_price_targets: 4  # Reduced from 5
+    min_roe: 8.0
+    max_debt_equity: 175.0  # Increased from 150 - match US LARGE treatment
+    min_fcf_yield: -3.0  # Standard threshold - sector adjustments handled in code
+    min_pct_from_52w_high: 50  # Reduced from 70 - value opportunities often trade far from highs
+    max_upside_buy: 100  # Filter unrealistic targets (>100% upside suggests stale/outlier estimates)
+    max_target_dispersion: 130  # Tier-scaled: large cap (120→130)
+    require_above_200dma: false  # CHANGED from true - quality stocks may dip below temporarily
+    min_analyst_momentum: -5  # T+30 backtest: AM<-5 has 16.6% alpha hit (junk)
+    quality_override: true  # Allow positive AM to lower analyst threshold by 1
+    max_pe_vs_sector: 1.5
+  sell:
+    # Fully Valued thresholds - stocks at fair value with high consensus are not SELL
+    fully_valued_upside_threshold: 3.0
+    fully_valued_buy_pct_threshold: 80.0
+    max_upside: -9.0  # Tightened from 7.5 — backtest shows +35.6% hit rate (n=124)
+    min_buy_percentage: 55
+    min_beta: 3
+    min_forward_pe: 75
+    min_trailing_pe: 160
+    min_peg: 5.5
+    min_roe: 5.0
+    max_debt_equity: 250.0
+    max_pct_from_52w_high: 50
+    max_analyst_momentum: -20
+    max_pe_vs_sector: 2.0
+eu_mid:
+  buy:
+    # EU MID: Slightly relaxed to capture more EU opportunities
+    min_upside: 18
+    min_buy_percentage: 63  # Quality floor (was 78) — buy% is contrarian indicator above floor
+    min_beta: 0.2  # Data quality filter
+    max_beta: 2
+    min_forward_pe: 0.5
+    max_forward_pe: 50
+    min_trailing_pe: 0.5
+    max_trailing_pe: 80
+    max_peg: 3.5  # Restored CIO v35.1 — T+30 study ρ=+0.111 (PREDICTIVE), high ceiling to preserve growth premium
+    max_short_interest: 8.0  # US/default anchor (p67). Per-market: regional_adjustments
+    min_analysts: 8
+    min_price_targets: 5
+    min_roe: 8.0
+    max_debt_equity: 150.0
+    min_fcf_yield: 0.0
+    min_pct_from_52w_high: 75
+    max_upside_buy: 100  # Filter unrealistic targets
+    max_target_dispersion: 120  # Filter extreme analyst disagreement
+    require_above_200dma: true
+    min_analyst_momentum: -5  # T+30 backtest: AM<-5 has 16.6% alpha hit (junk)
+    max_pe_vs_sector: 1.4
+  sell:
+    # Fully Valued thresholds - stocks at fair value with high consensus are not SELL
+    fully_valued_upside_threshold: 3.0
+    fully_valued_buy_pct_threshold: 80.0
+    max_upside: -6.9  # Tightened from 10 — backtest shows +13.7% hit rate (n=256)
+    min_buy_percentage: 60
+    min_beta: 2.5
+    min_forward_pe: 70
+    min_trailing_pe: 170
+    min_peg: 5.5
+    min_roe: 5.0
+    max_debt_equity: 250.0
+    max_pct_from_52w_high: 45
+    max_analyst_momentum: -18
+    max_pe_vs_sector: 1.8
+eu_small:
+  buy:
+    # EU SMALL: Moderately strict - balance EU capture with quality
+    # Reduced buy% from 85→82 to capture strong opportunities while staying selective
+    min_upside: 28
+    min_buy_percentage: 65  # Quality floor (was 82) — buy% is contrarian indicator above floor
+    min_beta: 0.2  # Data quality filter
+    max_beta: 2
+    min_forward_pe: 0.5
+    max_forward_pe: 45
+    min_trailing_pe: 0.5
+    max_trailing_pe: 75
+    max_peg: 3.5  # Restored CIO v35.1 — T+30 study ρ=+0.111 (PREDICTIVE), high ceiling to preserve growth premium
+    max_short_interest: 8.0  # US/default anchor (p67). Per-market: regional_adjustments
+    min_analysts: 6
+    min_price_targets: 4
+    min_roe: 8.0
+    max_debt_equity: 150.0
+    min_fcf_yield: -1.0
+    min_pct_from_52w_high: 75
+    max_upside_buy: 100  # Filter unrealistic targets
+    max_target_dispersion: 100  # Tier-scaled: small cap (120→100)
+    require_above_200dma: true
+    min_analyst_momentum: -5
+    max_pe_vs_sector: 1.3
+  sell:
+    # Fully Valued thresholds - stocks at fair value with high consensus are not SELL
+    fully_valued_upside_threshold: 3.0
+    fully_valued_buy_pct_threshold: 80.0
+    max_upside: 12.5
+    min_buy_percentage: 65
+    min_beta: 2.5
+    min_forward_pe: 65
+    min_trailing_pe: 180
+    min_peg: 5.5
+    min_roe: 5.0
+    max_debt_equity: 250.0
+    max_pct_from_52w_high: 40
+    max_analyst_momentum: -15
+    max_pe_vs_sector: 1.6
+eu_micro:
+  buy:
+    # EU MICRO: Strict - mostly filtered by min_market_cap anyway
+    min_upside: 38
+    min_buy_percentage: 68  # Quality floor (was 92) — buy% is contrarian indicator above floor
+    min_beta: 0.2  # Data quality filter
+    max_beta: 2
+    min_forward_pe: 0.5
+    max_forward_pe: 40
+    min_trailing_pe: 0.5
+    max_trailing_pe: 70
+    max_peg: 3.5  # Restored CIO v35.1 — T+30 study ρ=+0.111 (PREDICTIVE), high ceiling to preserve growth premium
+    max_short_interest: 8.0  # US/default anchor (p67). Per-market: regional_adjustments
+    min_analysts: 6
+    min_price_targets: 4
+    min_roe: 10.0
+    max_debt_equity: 120.0
+    min_pct_from_52w_high: 80
+    max_target_dispersion: 80  # Tier-scaled: micro cap (120→80)
+    require_above_200dma: true
+    min_analyst_momentum: -3
+    max_pe_vs_sector: 1.2
+  sell:
+    # Fully Valued thresholds - stocks at fair value with high consensus are not SELL
+    fully_valued_upside_threshold: 3.0
+    fully_valued_buy_pct_threshold: 80.0
+    max_upside: 15
+    min_buy_percentage: 70
+    min_beta: 2.5
+    min_forward_pe: 60
+    min_trailing_pe: 190
+    min_peg: 5.5
+    min_roe: 5.0
+    max_debt_equity: 250.0
+    max_pct_from_52w_high: 35
+    max_analyst_momentum: -12
+    max_pe_vs_sector: 1.5
+hk_mega:
+  buy:
+    # HK MEGA: Stricter than US/EU but achievable for quality stocks
+    # Relaxed from 22/88/20 to 15/82/12 - still 50% stricter than US MEGA
+    min_upside: 15
+    min_buy_percentage: 65  # Quality floor (was 82) — buy% is contrarian indicator above floor
+    min_beta: 0.2  # Data quality filter
+    max_beta: 2.5
+    min_forward_pe: 0.5
+    max_forward_pe: 60
+    min_trailing_pe: 0.5
+    max_trailing_pe: 90
+    max_peg: 3.5  # Restored CIO v35.1 — T+30 study ρ=+0.111 (PREDICTIVE), high ceiling to preserve growth premium
+    max_short_interest: 8.0  # US/default anchor (p67). Per-market: regional_adjustments
+    min_analysts: 15
+    min_price_targets: 8
+    min_roe: 10.0
+    max_debt_equity: 120.0
+    min_fcf_yield: 0.75
+    min_pct_from_52w_high: 70
+    max_upside_buy: 100  # Filter unrealistic targets
+    max_target_dispersion: 150  # Tier-scaled: mega cap (120→150)
+    require_above_200dma: false  # Relaxed - HK market in prolonged downtrend, quality stocks below 200DMA
+    min_analyst_momentum: -5  # T+30 backtest: AM<-5 has 16.6% alpha hit (junk)
+    max_pe_vs_sector: 1.5
+  sell:
+    # Fully Valued thresholds - stocks at fair value with high consensus are not SELL
+    fully_valued_upside_threshold: 3.0
+    fully_valued_buy_pct_threshold: 80.0
+    max_upside: 7.5
+    min_buy_percentage: 55
+    min_beta: 3
+    min_forward_pe: 80
+    min_trailing_pe: 140
+    min_peg: 5.5
+    min_roe: 5.0
+    max_debt_equity: 250.0
+    max_pct_from_52w_high: 45
+    max_analyst_momentum: -25
+    max_pe_vs_sector: 2.2
+hk_large:
+  buy:
+    # HK LARGE: Stricter than US/EU but achievable for quality stocks
+    # Relaxed from 28/90/25 to 18/85/15 - still 50% stricter than US LARGE
+    min_upside: 18
+    min_buy_percentage: 68  # Quality floor (was 85) — buy% is contrarian indicator above floor
+    min_beta: 0.2  # Data quality filter
+    max_beta: 2
+    min_forward_pe: 0.5
+    max_forward_pe: 55
+    min_trailing_pe: 0.5
+    max_trailing_pe: 85
+    max_peg: 3.5  # Restored CIO v35.1 — T+30 study ρ=+0.111 (PREDICTIVE), high ceiling to preserve growth premium
+    max_short_interest: 8.0  # US/default anchor (p67). Per-market: regional_adjustments
+    min_analysts: 12
+    min_price_targets: 6
+    min_roe: 10.0
+    max_debt_equity: 120.0
+    min_fcf_yield: 0.5
+    min_pct_from_52w_high: 75
+    max_upside_buy: 100  # Filter unrealistic targets
+    max_target_dispersion: 130  # Tier-scaled: large cap (120→130)
+    require_above_200dma: false  # Relaxed - HK market in prolonged downtrend, quality stocks below 200DMA
+    min_analyst_momentum: -5  # T+30 backtest: AM<-5 has 16.6% alpha hit (junk)
+    max_pe_vs_sector: 1.5
+  sell:
+    # Fully Valued thresholds - stocks at fair value with high consensus are not SELL
+    fully_valued_upside_threshold: 3.0
+    fully_valued_buy_pct_threshold: 80.0
+    max_upside: 10
+    min_buy_percentage: 60
+    min_beta: 2.5
+    min_forward_pe: 75
+    min_trailing_pe: 150
+    min_peg: 5.5
+    min_roe: 5.0
+    max_debt_equity: 250.0
+    max_pct_from_52w_high: 45
+    max_analyst_momentum: -25
+    max_pe_vs_sector: 2.2
+hk_mid:
+  buy:
+    # HK MID: Stricter than US/EU but achievable for quality stocks
+    # Relaxed from 32/92/30 to 22/88/18 - still 50% stricter than US MID
+    min_upside: 22
+    min_buy_percentage: 70  # Quality floor (was 88) — buy% is contrarian indicator above floor
+    min_beta: 0.2  # Data quality filter
+    max_beta: 2
+    min_forward_pe: 0.5
+    max_forward_pe: 50
+    min_trailing_pe: 0.5
+    max_trailing_pe: 80
+    max_peg: 3.5  # Restored CIO v35.1 — T+30 study ρ=+0.111 (PREDICTIVE), high ceiling to preserve growth premium
+    max_short_interest: 8.0  # US/default anchor (p67). Per-market: regional_adjustments
+    min_analysts: 10
+    min_price_targets: 5
+    min_roe: 10.0
+    max_debt_equity: 120.0
+    min_fcf_yield: 0.25
+    min_pct_from_52w_high: 80
+    max_upside_buy: 100  # Filter unrealistic targets
+    max_target_dispersion: 120  # Filter extreme analyst disagreement
+    require_above_200dma: true
+    min_analyst_momentum: -5
+    max_pe_vs_sector: 1.5
+  sell:
+    # Fully Valued thresholds - stocks at fair value with high consensus are not SELL
+    fully_valued_upside_threshold: 3.0
+    fully_valued_buy_pct_threshold: 80.0
+    max_upside: 12.5
+    min_buy_percentage: 65
+    min_beta: 2.5
+    min_forward_pe: 70
+    min_trailing_pe: 160
+    min_peg: 5.5
+    min_roe: 5.0
+    max_debt_equity: 250.0
+    max_pct_from_52w_high: 40
+    max_analyst_momentum: -20
+    max_pe_vs_sector: 2.0
+hk_small:
+  buy:
+    # HK SMALL: Very strict - higher risk, prefer US/EU
+    # Relaxed from 40/95/38 to 30/90/25 - still stricter than US SMALL
+    min_upside: 30
+    min_buy_percentage: 72  # Quality floor (was 90) — buy% is contrarian indicator above floor
+    min_beta: 0.2  # Data quality filter
+    max_beta: 2
+    min_forward_pe: 0.5
+    max_forward_pe: 45
+    min_trailing_pe: 0.5
+    max_trailing_pe: 75
+    max_peg: 3.5  # Restored CIO v35.1 — T+30 study ρ=+0.111 (PREDICTIVE), high ceiling to preserve growth premium
+    max_short_interest: 8.0  # US/default anchor (p67). Per-market: regional_adjustments
+    min_analysts: 8
+    min_price_targets: 4
+    min_roe: 12.0
+    max_debt_equity: 100.0
+    min_fcf_yield: 0.0
+    min_pct_from_52w_high: 80
+    max_upside_buy: 100  # Filter unrealistic targets
+    max_target_dispersion: 100  # Tier-scaled: small cap (120→100)
+    require_above_200dma: true
+    min_analyst_momentum: -5
+    max_pe_vs_sector: 1.4
+  sell:
+    # Fully Valued thresholds - stocks at fair value with high consensus are not SELL
+    fully_valued_upside_threshold: 3.0
+    fully_valued_buy_pct_threshold: 80.0
+    max_upside: 15
+    min_buy_percentage: 70
+    min_beta: 2.5
+    min_forward_pe: 65
+    min_trailing_pe: 170
+    min_peg: 5.5
+    min_roe: 5.0
+    max_debt_equity: 250.0
+    max_pct_from_52w_high: 35
+    max_analyst_momentum: -18
+    max_pe_vs_sector: 1.8
+hk_micro:
+  buy:
+    # HK MICRO: Extremely strict - mostly filtered by min_market_cap anyway
+    min_upside: 50
+    min_buy_percentage: 75  # Quality floor (was 98) — buy% is contrarian indicator above floor
+    min_beta: 0.2  # Data quality filter
+    max_beta: 2
+    min_forward_pe: 0.5
+    max_forward_pe: 40
+    min_trailing_pe: 0.5
+    max_trailing_pe: 70
+    max_peg: 3.5  # Restored CIO v35.1 — T+30 study ρ=+0.111 (PREDICTIVE), high ceiling to preserve growth premium
+    max_short_interest: 8.0  # US/default anchor (p67). Per-market: regional_adjustments
+    min_analysts: 8
+    min_price_targets: 4
+    min_roe: 12.0
+    max_debt_equity: 80.0
+    min_pct_from_52w_high: 85
+    max_target_dispersion: 80  # Tier-scaled: micro cap (120→80)
+    require_above_200dma: true
+    min_analyst_momentum: -3
+    max_pe_vs_sector: 1.3
+  sell:
+    # Fully Valued thresholds - stocks at fair value with high consensus are not SELL
+    fully_valued_upside_threshold: 3.0
+    fully_valued_buy_pct_threshold: 80.0
+    max_upside: 17.5
+    min_buy_percentage: 75
+    min_beta: 2.5
+    min_forward_pe: 60
+    min_trailing_pe: 180
+    min_peg: 5.5
+    min_roe: 5.0
+    max_debt_equity: 250.0
+    max_pct_from_52w_high: 30
+    max_analyst_momentum: -15
+    max_pe_vs_sector: 1.6
+
+# CIO v20.0: Regional calibration based on backtest hit rates
+# US T+7: 53.9%, Europe T+7: 38.6%, HK T+7: 66.4%
+regional_adjustments:
+  europe:
+    # European markets have sparser analyst coverage and lower hit rates
+    buy_pct_discount: -5        # Allow 5pp lower %B (sparser coverage)
+    dividend_bonus: true        # Count dividend yield as return supplement
+    suffixes: ['.DE', '.L', '.PA', '.AS', '.MI', '.MC', '.BR', '.OL', '.ST', '.HE', '.CO', '.TA']
+  hong_kong:
+    # HK has highest hit rate - slightly more favorable
+    suffixes: ['.HK']
+    # p67 of the HK SFC distribution — the SAME percentile as the US 8.0 anchor, which is
+    # what "same strictness, different number" means. 2.0 sat at HK's 25th percentile
+    # (median 3.80), so the old shared number rejected ~70% of HK names on a
+    # measurement-basis artefact rather than on signal.
+    max_short_interest: 4.68
+  japan:
+    # Japanese market specific
+    buy_pct_discount: -5        # Lower coverage threshold
+    suffixes: ['.T']
+    # 0.0 IS NOT A PLACEHOLDER. The operator is strict (>), so this PASSES a name at exactly
+    # 0.00 and vetoes one at 0.6 — it asks whether a REPORTABLE short position exists, and
+    # 176 of 226 TSE names pass. Japan discloses only positions >= 0.5%, PER SELLER, so 78%
+    # of names are exactly 0.00 and the rest >= 0.5% with nothing in between: every threshold
+    # in the open interval (0, 0.5) vetoes the identical names, making 0.0 the only distinct
+    # choice there. The US p67 asked of Japan lands inside the mass of zeros — you cannot
+    # reject 33% of a market where only 22% of names carry a value.
+    max_short_interest: 0.0
+  us:
+    # Baseline - no adjustment
+    adjustments: none
+
+position_sizing:
+  # CIO v36 / M3: Use base_position_pct (% of NAV) so sizing scales with
+  # the book. base_position_size kept as fallback for tools that haven't
+  # adopted the dynamic formula yet.
+  base_position_pct: 0.005        # 0.5% of NAV — base building block
+  base_position_size: 2500        # Legacy fallback when pct not provided
+  # Risk management limits
+  max_position_pct: 5.0           # Max 5% of portfolio in single position (reduced from ~8.89%)
+  max_position_usd: 22500         # Max USD in single position (reduced from 40000)
+  max_positions: 30               # Max number of positions
+  max_sector_pct: 25.0            # Max 25% sector concentration
+  tier_multipliers:
+    mega: 5
+    large: 4
+    mid: 3
+    small: 2
+    micro: 1
+output:
+  save_to_csv: true
+  save_to_html: true
+  display_colors: true
+  max_display_rows: 99999999
+performance:
+  max_concurrent_requests: 20  # Increased from 15 for better throughput
+  request_timeout_seconds: 30
+  retry_attempts: 3
+  batch_size: 25  # Tickers per batch
+logging:
+  level: INFO
+  file: logs/trading_analysis.log
+  console: true
+
+# Cache Configuration
+# Disk cache persists across runs for significant speed improvement
+cache:
+  enabled: true
+  enable_disk: true  # Enable disk cache for persistence across runs
+  default_ttl: 14400  # 4 hours for non-price data
+  max_items: 15000  # Max items in memory cache
+  disk_cache_dir: yahoofinance/data/cache
+  # Price fields are NEVER cached - see yahoofinance/core/config.py FIELD_CACHE_CONFIG
+
+# Crypto and Non-Equity Asset Configuration
+# Momentum thresholds for crypto assets (no analyst coverage)
+crypto_momentum:
+  # Major crypto (BTC, ETH) - higher thresholds due to relative stability
+  major:
+    buy_threshold: 85    # % of 52-week high required for BUY
+    hold_threshold: 60   # % of 52-week high - below this triggers SELL
+    tickers: ['BTC-USD', 'ETH-USD']
+  # Altcoins - slightly more aggressive thresholds
+  altcoins:
+    buy_threshold: 85    # % of 52-week high required for BUY
+    hold_threshold: 55   # % of 52-week high - below this triggers SELL
+
+# Bitcoin proxy stock configuration
+# Stocks whose value is primarily tied to Bitcoin holdings or mining
+bitcoin_proxy:
+  momentum_buy_threshold: 70      # % of 52-week high required for BUY consideration
+  momentum_sell_threshold: 35     # % of 52-week high - below this triggers SELL
+  min_buy_pct_override: 60        # Relaxed analyst buy% threshold
+  require_above_200dma: true      # Require above 200DMA for BUY signal
+  max_beta: 4.0                   # Cap extreme volatility - filter out beta > 4.0
+  max_short_interest: 10.0        # Cap extreme short interest - filter out SI > 10%
+
+# IPO Grace Period Configuration
+# Recent IPOs exhibit extreme volatility that triggers false SELL signals
+# Apply relaxed criteria during grace period
+ipo_grace_period:
+  enabled: true
+  grace_period_months: 12         # Months after IPO to apply relaxed criteria
+  relaxed_momentum_threshold: 40  # More lenient 52W% threshold (vs 50% standard)
+  ignore_analyst_momentum: true   # Ignore AM column (analyst momentum) for recent IPOs
+  # Known recent IPOs (add tickers here for manual override)
+  # Format: TICKER: IPO_DATE (YYYY-MM-DD)
+  known_ipos:
+    ETOR: '2025-05-14'           # eToro Group - May 2025 IPO
+    ARM: '2023-09-14'            # ARM Holdings - September 2023 IPO
+    BIRK: '2023-10-11'           # Birkenstock - October 2023 IPO
+
+# Enhanced Signal Scoring Framework
+# Feature flag to enable multi-factor scoring (set to false to use legacy ANY-trigger logic)
+use_signal_scoring: true
+
+# Default scoring configuration (used if region-tier specific config not found)
+default_sell_scoring:
+  # Score threshold (0-100) for SELL signal
+  score_threshold: 65
+  # Hard triggers (bypass scoring - immediate SELL)
+  hard_trigger_upside: -5          # Below target by 5%+
+  hard_trigger_buy_pct: 35         # Less than 35% buy
+  # Soft triggers (combined condition - SELL when BOTH conditions met)
+  soft_trigger_upside: 0           # Negative upside (below target)
+  soft_trigger_buy_pct: 50         # Less than 50% buy consensus
+  # Quality override (bypass SELL - protect strong stocks)
+  quality_override_buy_pct: 85     # 85%+ analyst buy
+  quality_override_upside: 20      # 20%+ upside
+  # Medium-term weights (30d-12M horizon, T+30 alpha backtest + literature)
+  # Value (PEF r=-0.130) + Quality (ROE r=+0.117, D/E r=-0.113) dominate
+  weight_analyst: 0.20
+  weight_momentum: 0.10   # 12M-1M proxy; short-term momentum reverses at T+30
+  weight_valuation: 0.25  # Fama-French 1992 — value premium strongest at 6-12M
+  weight_fundamental: 0.25  # Asness 2019 Quality Minus Junk
+  weight_analyst_momentum: 0.15  # Bernard-Thomas 1989 PEAD drift 60-90 days
+
+default_buy_scoring:
+  enabled: true
+  # Medium-term weights (30d-12M horizon, calibrated from T+30 alpha backtest)
+  # Factor predictiveness at T+30 vs SPY:
+  #   PEF r=-0.130, ROE r=+0.117, D/E r=-0.113, upside r=+0.134
+  #   52W r=-0.020 (zero), buy% r=-0.007 (zero)
+  weight_upside: 0.15     # Reduced from 0.20 — analyst targets lag; freed 5pp to momentum
+  weight_consensus: 0.05  # Confirmed zero predictive power (r=-0.007)
+  weight_momentum: 0.20   # Raised from 0.10 — trend-continuation fix (stops penalizing winners at highs)
+  weight_valuation: 0.25  # PET+FCF yield — value premium (Fama-French 1992)
+  weight_fundamental: 0.20  # Reduced from 0.25 — freed 5pp to momentum
+  weight_analyst_momentum: 0.15  # PEAD drift 60-90 days (Bernard-Thomas 1989)
+
+# === TREND CONTINUATION (A2 — stops winner-ejection) ===
+# When a stock fails the upside gate but has strong momentum + fundamentals,
+# override the upside gate and mark BUY with trend_continuation tag.
+# This fixes the structural miss on AI/semi names whose price outran analyst targets.
+trend_continuation:
+  enabled: true
+  min_buy_pct: 80           # Strong analyst consensus required
+  min_pct_52w_high: 70      # Must be in a strong uptrend (within 30% of 52w high)
+  require_above_200dma: true  # Must be above 200DMA
+  min_analyst_momentum: -2  # Analyst sentiment not declining
+  max_upside_override: 0    # Only override when upside < this (negative = price > target)
+  min_upside_floor: -30     # Safety: don't override if upside deeply negative (broken thesis)
+  log_tag: "trend_continuation"
+
+# === DUAL-TRACK SIGNAL SYSTEM (v45.0) ===
+# Stock qualifies for BUY via EITHER value track (existing composite) OR
+# momentum track (new, parallel). Academic basis: Ghayur et al. 2018 (FAJ)
+# showed portfolio blending IR 0.89 vs signal blending 0.59 (+51%).
+# CIO audit: horizon-aware conviction decay parameters
+# T+60 backtest showed -6.16% avg alpha — steeper decay prevents holding
+# past the signal's useful life. Decay starts at 50% of suggested horizon.
+conviction_decay:
+  enabled: true
+  base_rate: 0.95         # was 0.98 — steeper per T+60 alpha analysis
+  floor: 0.70             # was 0.85 — allows more aggressive conviction fade
+  start_fraction: 0.50    # decay starts at 50% of suggested horizon
+  min_start_days: 7       # never start decay before 7 days
+  # Canonical suggested-holding-horizon buckets (trading days).
+  # Horizon is an INDEPENDENT per-signal dimension — see
+  # trade_modules.conviction_sizer.suggested_signal_horizon (SSOT).
+  #   fast_momentum: momentum breakout pressing the 52w high (52W >= 90)
+  #   standard:      standard momentum
+  #   blended:       value+momentum
+  #   value:         deep value (slow fundamental thesis)
+  #   default:       unknown/blank track fallback
+  horizons:
+    fast_momentum: 7
+    standard: 30
+    blended: 45
+    value: 90
+    default: 30
+
+dual_track:
+  enabled: true
+  bear_market_dampener_enabled: true  # Suspend momentum when SPY 2yr < 0
+  momentum:
+    enabled: true
+    min_pct_52w_high: 80       # Strong uptrend (George & Hwang 2004)
+    require_above_200dma: true
+    min_buy_percentage: 75     # Safety gate — analysts not against it
+    min_analyst_momentum: 0    # Sentiment not declining
+    min_market_cap: 10000000000  # $10B — mid-cap minimum
+    max_forward_pe: 80         # Anti-bubble valve
+    log_tag: "momentum_track"
+  value:
+    enabled: true
+    weight_upside: 0.10        # Reduced: targets lag (Bradshaw 2013: 45% error)
+    weight_consensus: 0.0      # Zeroed: no independent alpha (Jegadeesh et al. 2004)
+    weight_momentum: 0.15      # Reduced: avoid double-counting with momentum track
+    weight_valuation: 0.30     # Elevated: FCF primary (Hafzalla et al. 2011)
+    weight_fundamental: 0.25   # Elevated: includes gross profitability (Novy-Marx 2013)
+    weight_analyst_momentum: 0.20  # Elevated: PEAD drift is the real signal
+
+# === CIO REVIEW: NEW CONFIGURATION SECTIONS ===
+
+# Conviction-Based Position Sizing (CIO Review E1 + M2)
+conviction_sizing:
+  enabled: true
+  # Conviction score → position size multiplier
+  multipliers:
+    - {min_score: 90, max_score: 100, multiplier: 1.00}
+    - {min_score: 80, max_score: 89, multiplier: 0.90}
+    - {min_score: 70, max_score: 79, multiplier: 0.80}
+    - {min_score: 60, max_score: 69, multiplier: 0.65}
+    - {min_score: 50, max_score: 59, multiplier: 0.50}
+    - {min_score: 0, max_score: 49, multiplier: 0.35}
+  # Minimum cost-adjusted return to proceed with position (%)
+  min_cost_adjusted_return: 1.0
+
+# Earnings Proximity (CIO Review M4)
+earnings_proximity:
+  enabled: true
+  imminent_days: 7         # Force HOLD within this many days of earnings
+  recent_days: 5           # Days after earnings where signal may be adjusting
+  post_earnings_boost_days: 30  # Post-earnings signals get conviction boost
+
+# Sector Rotation Detection (CIO Review M6)
+sector_rotation:
+  enabled: true
+  lookback_days: 30         # Days to compare between periods
+  threshold_pp: 15          # Minimum BUY% change to flag rotation (percentage points)
+  min_sector_stocks: 3      # Minimum stocks in sector to be meaningful
+
+# Data Freshness (CIO Review M5)
+data_freshness:
+  fresh_days: 30            # < 30 days: no penalty
+  aging_days: 60            # 30-60 days: 25% penalty
+  stale_days: 90            # 60-90 days: 50% penalty
+  # Beyond stale_days: signal becomes INCONCLUSIVE
+
+# Tier-specific scoring overrides (inherits from default if not specified)
+us_mega_sell_scoring:
+  score_threshold: 65
+  hard_trigger_upside: -5
+  hard_trigger_buy_pct: 35
+  quality_override_buy_pct: 85
+  quality_override_upside: 20
+
+us_large_sell_scoring:
+  score_threshold: 65
+  hard_trigger_upside: -3
+  hard_trigger_buy_pct: 38
+  quality_override_buy_pct: 85
+  quality_override_upside: 18
+
+us_mid_sell_scoring:
+  score_threshold: 60
+  hard_trigger_upside: -3
+  hard_trigger_buy_pct: 40
+  quality_override_buy_pct: 88
+  quality_override_upside: 22
+
+us_small_sell_scoring:
+  score_threshold: 55
+  hard_trigger_upside: 0
+  hard_trigger_buy_pct: 45
+  quality_override_buy_pct: 90
+  quality_override_upside: 25
+
+us_micro_sell_scoring:
+  score_threshold: 50
+  hard_trigger_upside: 0
+  hard_trigger_buy_pct: 50
+  quality_override_buy_pct: 92
+  quality_override_upside: 30
+
+eu_mega_sell_scoring:
+  score_threshold: 65
+  hard_trigger_upside: -5
+  hard_trigger_buy_pct: 35
+  quality_override_buy_pct: 82
+  quality_override_upside: 18
+
+eu_large_sell_scoring:
+  score_threshold: 62
+  hard_trigger_upside: -3
+  hard_trigger_buy_pct: 38
+  quality_override_buy_pct: 83
+  quality_override_upside: 18
+
+eu_mid_sell_scoring:
+  score_threshold: 58
+  hard_trigger_upside: -3
+  hard_trigger_buy_pct: 42
+  quality_override_buy_pct: 85
+  quality_override_upside: 20
+
+eu_small_sell_scoring:
+  score_threshold: 55
+  hard_trigger_upside: 0
+  hard_trigger_buy_pct: 45
+  quality_override_buy_pct: 88
+  quality_override_upside: 23
+
+eu_micro_sell_scoring:
+  score_threshold: 50
+  hard_trigger_upside: 0
+  hard_trigger_buy_pct: 50
+  quality_override_buy_pct: 90
+  quality_override_upside: 28
+
+hk_mega_sell_scoring:
+  score_threshold: 68
+  hard_trigger_upside: -5
+  hard_trigger_buy_pct: 38
+  quality_override_buy_pct: 88
+  quality_override_upside: 22
+
+hk_large_sell_scoring:
+  score_threshold: 65
+  hard_trigger_upside: -3
+  hard_trigger_buy_pct: 40
+  quality_override_buy_pct: 88
+  quality_override_upside: 23
+
+hk_mid_sell_scoring:
+  score_threshold: 62
+  hard_trigger_upside: -3
+  hard_trigger_buy_pct: 42
+  quality_override_buy_pct: 90
+  quality_override_upside: 25
+
+hk_small_sell_scoring:
+  score_threshold: 58
+  hard_trigger_upside: 0
+  hard_trigger_buy_pct: 48
+  quality_override_buy_pct: 92
+  quality_override_upside: 28
+
+hk_micro_sell_scoring:
+  score_threshold: 55
+  hard_trigger_upside: 0
+  hard_trigger_buy_pct: 52
+  quality_override_buy_pct: 95
+  quality_override_upside: 32
+
+regime_overlay:
+  enabled: true
+  persistence_days: 2
+  fallback: neutral
+  exposure:
+    risk_on: 1.00
+    neutral: 0.80
+    risk_off: 0.50
+    crisis: 0.20
+
+event_gate:
+  enabled: true
+  earnings_blackout_days: 7
+  event_risk_path: ~/.weirdapps-trading/news/event_risk.json

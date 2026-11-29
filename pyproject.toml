@@ -1,0 +1,236 @@
+[build-system]
+requires = ["setuptools>=42", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "etorotrade"
+version = "2.0.0"
+description = "Market analysis and portfolio management tool using Yahoo Finance data"
+readme = "README.md"
+license = "MIT"
+# 3.11.5, not 3.11: every soupsieve release clear of its open advisories needs it,
+# and a lower floor makes Poetry keep the vulnerable 2.10 for the 3.11 band.
+requires-python = ">=3.11.5,<4.0"
+authors = [
+    {name = "plessas"},
+]
+keywords = ["finance", "trading", "stock market", "portfolio management", "yahoo finance"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Office/Business :: Financial :: Investment",
+]
+dependencies = [
+    "pandas>=2.0.3,<4.0.0",
+    # Split at 3.12 on purpose. Poetry locks one version per Python band and only
+    # cuts bands where some dependency's markers do. pandas 2 cut at 3.12; pandas 3
+    # cuts at 3.14, which would hold 3.12/3.13 on the 3.11-compatible numpy (and
+    # scipy, contourpy, soupsieve) one minor behind. The 3.12+ floor is what master
+    # already locked there; it exists to keep the cut, not to demand a feature.
+    "numpy>=2.2.6,<3.0.0; python_version < '3.12'",
+    "numpy>=2.5.4,<3.0.0; python_version >= '3.12'",
+    "matplotlib>=3.4.0,<4.0.0",
+    "yfinance==1.8.0",
+    "lxml>=6.1.3",  # yfinance declares lxml>=4.9.0 itself; floor tracks the sibling pts-signals package (packages/signals/pyproject.toml:14), which is also what this repo locks
+    "yahooquery>=2.3.7",
+    # Deliberately UNCAPPED, unlike its pandas/numpy/matplotlib neighbours.
+    # The old <3.0.0 arrived as house style in a6d608b2 with no comment, no
+    # issue and no rationale; it binds nothing (no requests 3.x exists) while
+    # keeping this repo permanently divergent from the pts-* packages, which
+    # declare a bare >=2.34.2. Owner accepted the inconsistency (D1).
+    "requests>=2.34.2",
+    "urllib3>=2.7.0",  # CVE-2026-44431/44432: decompression-bomb safeguard bypass in <2.7.0
+    "scipy>=1.10.0",
+    "pyarrow>=26.0.1",
+    "tabulate>=0.8.9",
+    "tqdm>=4.60.0",
+    "colorama>=0.4.4",
+    "python-dateutil>=2.8.0",
+    "pytz>=2021.1",
+    "aiohttp>=3.14.5",  # 3.14.5 matches the lock and pts-signals; 3.14.4 fixed 8 advisories (2 medium: GHSA-9xw5-w5jj-pvcg multipart fd exhaustion, GHSA-2g87-pp6c-29x5 unbounded memory/CPU); GHSA-cq5v-8q36-5273 (high, OOB heap read in C response parser) fixed in 3.14.3
+    "aiofiles>=25.1.0",
+    "selenium>=4.1.0",
+    "python-dotenv>=1.2.2",
+    "certifi>=2023.7.22",
+    "psutil>=5.9.0",
+    "pyyaml>=6.0.4",
+    "pydantic>=2.0.0,<2.15",
+    "pydantic-settings>=2.0.0",
+]
+
+[project.optional-dependencies]
+# No "ml" extra, on purpose (issue #312): torch's nvidia-* markers sent Poetry's
+# resolver into a marker-CNF blow-up that never finished. finBERT's packages
+# (torch, transformers, scikit-learn) live in requirements-ml.txt, unlocked;
+# install it by hand where sentiment scoring is wanted. Without it, finBERT
+# sentiment degrades silently (trade_modules/sentiment_analyzer.py).
+# Minimal "production + smoke test" extra used by the yfinance-compat CI job:
+# we want production deps installed against a clean lockfile, plus only the
+# bare minimum to RUN pytest on the smoke test. Keeps undeclared transitive
+# regressions visible by NOT pulling in the full dev tooling.
+smoketest = [
+    "pytest>=9.0.3",
+    "pytest-rerunfailures>=16.1",
+]
+dev = [
+    "pytest>=7.0.0",
+    "pytest-cov>=2.12.0",
+    "pytest-asyncio>=1.3.0",
+    "pytest-xdist>=3.8.0",          # parallel test execution in CI
+    "pytest-rerunfailures>=16.1",   # yfinance-compat smoke test retries
+    "mypy>=0.910",
+    "types-requests>=2.25.0",
+    "types-setuptools>=80.7.0",
+    "types-PyYAML>=6.0.0",
+    "types-tabulate>=0.9.0",
+    # black / isort / flake8 removed 2026-09-03 in favour of ruff, which does all three
+    # (ruff format, plus ruff check with "I" selected for import order). Previously ruff
+    # was configured in [tool.ruff] and in .pre-commit-config.yaml but was NOT a dev
+    # dependency, so it never reached CI, and the three tools it replaced each disagreed
+    # with the tree (isort 291 files, black 45) while nothing enforced any of them.
+    "ruff>=0.15.12",
+    # Security + quality scanners (in lockfile so CI install gets pinned hashes)
+    # safety removed 2026-10-01. Its CI step ran under continue-on-error, so it gated
+    # nothing, while its dependency chain was the only source of nltk here, which carries
+    # GHSA-8mgp-746c-j5xp with no patched release. The cryptography and joserfc floors
+    # existed only for that same chain (safety->authlib->joserfc), so they went with it.
+    # Dependabot alerts cover known-vulnerable dependencies.
+    "bandit>=1.9.4",
+    "radon>=6.0.1",
+    "autoflake>=2.3.3",
+    "detect-secrets>=1.5.0",
+]
+
+[project.scripts]
+etorotrade = "trade:main"
+
+[project.urls]
+Homepage = "https://github.com/weirdapps/etorotrade"
+"Bug Reports" = "https://github.com/weirdapps/etorotrade/issues"
+Source = "https://github.com/weirdapps/etorotrade"
+
+[tool.setuptools.packages.find]
+exclude = ["tests", "tests.*"]
+
+[tool.pytest.ini_options]
+minversion = "7.0"
+testpaths = ["tests"]
+python_files = ["test_*.py", "*_test.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+asyncio_mode = "auto"
+addopts = [
+    "--verbose",
+    "--strict-markers",
+    "--cov=.",
+    "--cov-report=term-missing",
+    "--cov-report=xml",  # For SonarCloud
+]
+markers = [
+    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+    "integration: marks tests requiring external API access",
+]
+filterwarnings = [
+    "error",
+    "ignore::DeprecationWarning",
+]
+
+[tool.mypy]
+python_version = "3.10"
+warn_return_any = false
+warn_unused_configs = false
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+check_untyped_defs = false
+disallow_untyped_decorators = false
+no_implicit_optional = false
+strict_optional = false
+warn_redundant_casts = false
+warn_unused_ignores = false
+# Lenient configuration - mypy runs but doesn't block CI
+# Strict checks can be enabled incrementally per module
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+ignore_errors = true
+
+# Sync/async dual-path provider methods produce union types (dict | Coroutine)
+# that mypy can't disambiguate. The runtime branch is selected via is_async
+# checks. Existing # type: ignore comments are stale across mypy versions;
+# park these two modules until a focused PR refactors the dual-path API.
+[[tool.mypy.overrides]]
+module = ["yahoofinance.analysis.stock", "yahoofinance.api.providers.async_yahoo_finance"]
+ignore_errors = true
+
+# trade_modules/* and scripts/* carry pre-existing typing baseline (~59 errors
+# across 22 files) that pre-dates the new pre-commit mypy hook. Park them
+# until a focused PR adds annotations incrementally; lenient pyproject.toml
+# settings above (no_implicit_optional, strict_optional disabled) remain so
+# new code in these trees is still parsed.
+[[tool.mypy.overrides]]
+module = ["trade_modules.*", "scripts.*"]
+ignore_errors = true
+
+# These yahoofinance modules import from trade_modules.analysis_engine via a
+# lazy __getattr__ pattern; once trade_modules is opaque to mypy (above), the
+# attribute lookups can't be resolved.
+[[tool.mypy.overrides]]
+module = ["yahoofinance.utils.trade_criteria", "yahoofinance.analysis.market_filters"]
+ignore_errors = true
+
+[tool.ruff]
+line-length = 100
+# Ruff formats fenced python blocks inside markdown. Left on, `ruff format` rewrites
+# quote styles in illustrative snippets across archived plans and reviews (15 files on
+# first run, against 1 real source file), which would make the CI format gate police
+# documentation prose. Docs are not the formatter's business.
+extend-exclude = ["**/*.md"]
+# Python 3.10 left the CI matrix on 2026-10-25 (Pillow 13, the fix for a critical
+# advisory, needs 3.11). Kept at py310 so that security bump did not also carry a
+# repo-wide ruff UP rewrite; py310 output is valid 3.11+.
+target-version = "py310"
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "C4",  # flake8-comprehensions
+    "UP",  # pyupgrade
+]
+ignore = [
+    "E501",  # line too long (handled by formatter)
+    "B008",  # do not perform function calls in argument defaults
+    "C901",  # too complex
+    "B904",  # raise from in except — codebase-wide pattern (~48 sites), focused PR planned
+    # The rules below are pre-existing baseline noise (~44 sites across scripts/tests/trade_modules):
+    "E722",  # bare `except:` — used intentionally for swallow-all in script/agent fallbacks
+    "E701",  # multiple statements on one line — pre-existing in older modules
+    "E741",  # ambiguous variable names (`l`, `I`, `O`) — pre-existing
+    "B007",  # loop control variable not used — pre-existing in iteration patterns
+    "B023",  # function uses loop variable — pre-existing intentional in some closures
+    "B027",  # empty methods in ABC without @abstractmethod — pre-existing optional-override pattern
+    "B028",  # no stacklevel in warnings.warn — pre-existing, not user-facing libraries
+    "F841",  # unused local — pre-existing, often intentional intermediate computations
+    "F811",  # redefinition of unused — pre-existing duplicate-import patterns
+    "C416",  # unnecessary comprehensions — pre-existing
+    "UP035", # typing.Dict deprecated — pre-existing legacy imports
+]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]  # unused imports OK in __init__.py
+"tests/**/*.py" = ["B", "E", "F811"]  # relax rules for tests (incl. decorated-func patching pattern)
+# E402 in older trade_modules — pre-existing pattern of `from X import Y` followed by `import Z` blocks
+"trade_modules/sector_rotation.py" = ["E402"]
+"trade_modules/trade_engine.py" = ["E402"]
+"yahoofinance/analysis/analyzer_factory.py" = ["E402"]
+"yahoofinance/utils/async_utils/enhanced.py" = ["E402"]
+# trade.py imports after warnings.filterwarnings / suppress_yfinance_noise (load order intentional)
+"trade.py" = ["E402"]
+# di_container.py imports after logger setup (same deferred-import pattern)
+"yahoofinance/core/di_container.py" = ["E402"]
